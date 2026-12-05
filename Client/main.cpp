@@ -1,10 +1,15 @@
 #include <iostream>
+#include <string>
 #include <winsock2.h>
 #include <ws2tcpip.h>
 
 #pragma comment(lib, "ws2_32.lib")
 
 int main() {
+    // Ввод IP-адреса сервера
+    std::string serverIP;
+    std::cout << "Enter server IP: ";
+    std::cin >> serverIP;
     // Инициализация Winsock
     WSADATA wsaData;
 
@@ -31,7 +36,7 @@ int main() {
     serverAddress.sin_port = htons(8080);
 
     // Преобразование IP-адреса
-    if (inet_pton(AF_INET, "127.0.0.1",
+    if (inet_pton(AF_INET, serverIP.c_str(),
         &serverAddress.sin_addr) != 1) {
         std::cout << "Invalid IP address" << std::endl;
         closesocket(clientSocket);
@@ -56,7 +61,7 @@ int main() {
     }
 
     std::cout << "LAN Racing Client started" << std::endl;
-    std::cout << "Server IP: 127.0.0.1" << std::endl;
+    std::cout << "Server IP: " << serverIP << std::endl;
     std::cout << "Server port: 8080" << std::endl;
 
     // Сообщение для сервера
