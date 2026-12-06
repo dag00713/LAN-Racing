@@ -1,4 +1,10 @@
 #pragma once
 
-// Функция запуска игрового окна
-void runGame(int playerId);
+#include <winsock2.h>
+
+// Функция запуска игры
+void runGame(
+    int playerId,
+    SOCKET clientSocket,
+    const sockaddr_in& serverAddress
+);

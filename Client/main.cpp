@@ -203,7 +203,11 @@ int main() {
 
     // Запускаем графическое окно игры
     if (gameStarted) {
-        runGame(playerId);
+        runGame(
+            playerId,
+            clientSocket,
+            serverAddress
+        );
     }
 
     // Освобождение сетевых ресурсов
