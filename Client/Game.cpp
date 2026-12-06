@@ -19,8 +19,10 @@ void runGame(
     u_long mode = 1;
 
     if (ioctlsocket(clientSocket, FIONBIO, &mode) == SOCKET_ERROR) {
+
         std::cout << "Socket error: "
             << WSAGetLastError() << std::endl;
+
         return;
     }
 
@@ -34,16 +36,19 @@ void runGame(
 
     // Создаём дорогу
     sf::RectangleShape road({ 600.f, 700.f });
+
     road.setPosition({ 200.f, 0.f });
     road.setFillColor(sf::Color(65, 65, 65));
 
     // Создаём синюю машину
     sf::RectangleShape car1({ 40.f, 80.f });
+
     car1.setFillColor(sf::Color::Blue);
     car1.setPosition({ 350.f, 550.f });
 
     // Создаём красную машину
     sf::RectangleShape car2({ 40.f, 80.f });
+
     car2.setFillColor(sf::Color::Red);
     car2.setPosition({ 610.f, 550.f });
 
@@ -55,35 +60,78 @@ void runGame(
     sf::RectangleShape& enemyCar =
         (playerId == 1) ? car2 : car1;
 
-    const float speed = 300.f;
-    // Скорость движения дорожной разметки
-    const float roadSpeed = 400.f;
+    // ==========================================
+    // ФИЗИКА АВТОМОБИЛЯ
+    // ==========================================
+
+    // Текущая скорость
+    float currentSpeed = 0.f;
+
+    // Максимальная скорость
+    const float maxSpeed = 240.f;
+
+    // Разгон
+    const float acceleration = 60.f;
+
+    // Торможение
+    const float braking = 100.f;
+
+    // Естественное замедление
+    const float friction = 20.f;
+
+    // Скорость бокового перемещения
+    const float steeringSpeed = 300.f;
+
+    // Количество пикселей в одном метре
+    const float pixelsPerMeter = 9.f;
+
+    // Пройденное расстояние игрока в метрах
+    double playerDistance = 0.0;
+
+    // Пройденное расстояние соперника
+    double enemyDistance = 0.0;
+
+    // Скорость соперника
+    float enemySpeed = 0.f;
+
+    // Горизонтальная координата соперника
+    float enemyX =
+        (playerId == 1) ? 610.f : 350.f;
+
+    // Вертикальная координата своей машины
+    const float playerY = 550.f;
+
+    // Получали ли мы данные соперника
+    bool enemyReceived = false;
 
     // Смещение дорожной разметки
     float roadOffset = 0.f;
 
-    // Расстояние между элементами разметки
+    // Расстояние между полосками разметки
     const float lineSpacing = 80.f;
 
-    // Часы для движения автомобиля
+    // Часы игрового цикла
     sf::Clock clock;
 
-    // Часы для отправки сетевых сообщений
+    // Часы отправки сетевых пакетов
     sf::Clock networkClock;
 
-    // Отправляем координаты 30 раз в секунду
+    // Интервал отправки пакетов
     const float networkInterval = 1.f / 30.f;
 
-    // Основной игровой цикл
+    // ==========================================
+    // ОСНОВНОЙ ИГРОВОЙ ЦИКЛ
+    // ==========================================
+
     while (window.isOpen()) {
 
+        // Получаем время между кадрами
         float deltaTime = clock.restart().asSeconds();
 
-        // Перемещаем дорожную разметку вниз
-        roadOffset += roadSpeed * deltaTime;
-
-        // Возвращаем смещение в диапазон от 0 до 80
-        roadOffset = std::fmod(roadOffset, lineSpacing);
+        // Ограничиваем слишком большие скачки времени
+        if (deltaTime > 0.05f) {
+            deltaTime = 0.05f;
+        }
 
         // Обрабатываем события окна
         while (const auto event = window.pollEvent()) {
@@ -97,75 +145,160 @@ void runGame(
             break;
         }
 
-        // Направление движения машины
-        sf::Vector2f direction(0.f, 0.f);
+        // ==========================================
+        // УПРАВЛЕНИЕ АВТОМОБИЛЕМ
+        // ==========================================
 
-        // Управление только в активном окне
+        float direction = 0.f;
+
+        bool accelerating = false;
+        bool brakingNow = false;
+
+        // Управляем только в активном окне
         if (window.hasFocus()) {
 
-            if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W) ||
-                sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Up)) {
+            // Педаль газа
+            accelerating =
+                sf::Keyboard::isKeyPressed(
+                    sf::Keyboard::Key::W
+                ) ||
+                sf::Keyboard::isKeyPressed(
+                    sf::Keyboard::Key::Up
+                );
 
-                direction.y -= 1.f;
+            // Педаль тормоза
+            brakingNow =
+                sf::Keyboard::isKeyPressed(
+                    sf::Keyboard::Key::S
+                ) ||
+                sf::Keyboard::isKeyPressed(
+                    sf::Keyboard::Key::Down
+                );
+
+            // Поворот влево
+            if (sf::Keyboard::isKeyPressed(
+                sf::Keyboard::Key::A
+            ) ||
+                sf::Keyboard::isKeyPressed(
+                    sf::Keyboard::Key::Left
+                )) {
+
+                direction -= 1.f;
             }
 
-            if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::S) ||
-                sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Down)) {
+            // Поворот вправо
+            if (sf::Keyboard::isKeyPressed(
+                sf::Keyboard::Key::D
+            ) ||
+                sf::Keyboard::isKeyPressed(
+                    sf::Keyboard::Key::Right
+                )) {
 
-                direction.y += 1.f;
-            }
-
-            if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A) ||
-                sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Left)) {
-
-                direction.x -= 1.f;
-            }
-
-            if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D) ||
-                sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Right)) {
-
-                direction.x += 1.f;
+                direction += 1.f;
             }
         }
 
-        // Нормализуем направление движения
-        float length = std::sqrt(
-            direction.x * direction.x +
-            direction.y * direction.y
+        // ==========================================
+        // РАЗГОН И ТОРМОЖЕНИЕ
+        // ==========================================
+
+        // Сохраняем скорость до изменения
+        float previousSpeed = currentSpeed;
+
+        if (brakingNow) {
+
+            currentSpeed -= braking * deltaTime;
+        }
+        else if (accelerating) {
+
+            currentSpeed += acceleration * deltaTime;
+        }
+        else {
+
+            currentSpeed -= friction * deltaTime;
+        }
+
+        // Ограничиваем скорость
+        currentSpeed = std::clamp(
+            currentSpeed,
+            0.f,
+            maxSpeed
         );
 
-        if (length > 0.f) {
-            direction.x /= length;
-            direction.y /= length;
-        }
+        // Относительная скорость автомобиля
+        float speedRatio = currentSpeed / maxSpeed;
 
-        // Перемещаем свою машину
+        // Перемещаем машину влево или вправо
         playerCar.move({
-            direction.x * speed * deltaTime,
-            direction.y * speed * deltaTime
+            direction * steeringSpeed *
+            speedRatio * deltaTime,
+            0.f
             });
 
-        // Получаем координаты своей машины
+        // Получаем координаты автомобиля
         sf::Vector2f position = playerCar.getPosition();
 
         // Ограничиваем движение границами дороги
-        position.x = std::clamp(position.x, 200.f, 760.f);
-        position.y = std::clamp(position.y, 0.f, 620.f);
+        position.x = std::clamp(
+            position.x,
+            200.f,
+            760.f
+        );
+
+        // Своя машина находится в нижней части окна
+        position.y = playerY;
 
         playerCar.setPosition(position);
 
         // ==========================================
-        // ОТПРАВКА КООРДИНАТ НА СЕРВЕР
+        // РАСЧЁТ ПРОЙДЕННОГО РАССТОЯНИЯ
+        // ==========================================
+
+        // Рассчитываем среднюю скорость за кадр
+        double averageSpeed =
+            (previousSpeed + currentSpeed) / 2.0;
+
+        // Переводим километры в час в метры в секунду
+        double speedMetersPerSecond =
+            averageSpeed / 3.6;
+
+        // Расстояние, пройденное за один кадр
+        double frameDistance =
+            speedMetersPerSecond * deltaTime;
+
+        // Увеличиваем общую дистанцию
+        playerDistance += frameDistance;
+
+        // ==========================================
+        // ДВИЖЕНИЕ ДОРОЖНОЙ РАЗМЕТКИ
+        // ==========================================
+
+        // Разметка зависит от пройденного расстояния
+        roadOffset += static_cast<float>(
+            frameDistance * pixelsPerMeter
+            );
+
+        // Обеспечиваем бесконечное движение разметки
+        roadOffset = std::fmod(
+            roadOffset,
+            lineSpacing
+        );
+
+        // ==========================================
+        // ОТПРАВКА ДАННЫХ НА СЕРВЕР
         // ==========================================
 
         if (networkClock.getElapsedTime().asSeconds()
             >= networkInterval) {
 
-            // Формируем сообщение с координатами
+            // Формируем сообщение:
+            // POS X Y SPEED DISTANCE
             std::string message =
                 "POS " +
                 std::to_string(position.x) + " " +
-                std::to_string(position.y);
+                std::to_string(position.y) + " " +
+                std::to_string(currentSpeed) + " " +
+                std::to_string(playerDistance);
 
             // Отправляем UDP-пакет серверу
             sendto(
@@ -173,24 +306,25 @@ void runGame(
                 message.c_str(),
                 static_cast<int>(message.size()),
                 0,
-                reinterpret_cast<const sockaddr*>(&serverAddress),
+                reinterpret_cast<const sockaddr*>(
+                    &serverAddress
+                    ),
                 sizeof(serverAddress)
             );
 
-            // Перезапускаем сетевой таймер
             networkClock.restart();
         }
 
         // ==========================================
-        // ПОЛУЧЕНИЕ КООРДИНАТ СОПЕРНИКА
+        // ПОЛУЧЕНИЕ ДАННЫХ СОПЕРНИКА
         // ==========================================
 
-        // Обрабатываем до 64 сообщений за один кадр
         for (int i = 0; i < 64; i++) {
 
             char buffer[1024];
 
             sockaddr_in senderAddress{};
+
             int senderSize = sizeof(senderAddress);
 
             // Получаем UDP-пакет
@@ -199,7 +333,9 @@ void runGame(
                 buffer,
                 sizeof(buffer),
                 0,
-                reinterpret_cast<sockaddr*>(&senderAddress),
+                reinterpret_cast<sockaddr*>(
+                    &senderAddress
+                    ),
                 &senderSize
             );
 
@@ -208,19 +344,18 @@ void runGame(
 
                 int error = WSAGetLastError();
 
-                // Если сообщений нет, продолжаем игру
+                // Если сообщений нет
                 if (error == WSAEWOULDBLOCK) {
                     break;
                 }
 
-                // Обрабатываем другие сетевые ошибки
                 std::cout << "Receive error: "
                     << error << std::endl;
 
                 break;
             }
 
-            // Проверяем, что сообщение пришло от сервера
+            // Проверяем адрес отправителя
             if (senderAddress.sin_addr.s_addr !=
                 serverAddress.sin_addr.s_addr ||
                 senderAddress.sin_port !=
@@ -229,52 +364,123 @@ void runGame(
                 continue;
             }
 
-            // Преобразуем полученные данные в строку
-            std::string response(buffer, bytesReceived);
+            // Преобразуем пакет в строку
+            std::string response(
+                buffer,
+                bytesReceived
+            );
 
             // Проверяем команду POS
             if (response.rfind("POS ", 0) == 0) {
 
-                std::istringstream stream(response.substr(4));
+                std::istringstream stream(
+                    response.substr(4)
+                );
 
                 int receivedId;
+
                 float x;
                 float y;
+                float speed;
 
-                // Извлекаем номер игрока и координаты
-                if (stream >> receivedId >> x >> y) {
+                double distance;
 
-                    // Проверяем номер игрока и координаты
+                // Получаем данные соперника
+                if (stream >> receivedId >>
+                    x >> y >> speed >> distance) {
+
+                    // Проверяем корректность данных
                     if (receivedId == (3 - playerId) &&
                         std::isfinite(x) &&
                         std::isfinite(y) &&
+                        std::isfinite(speed) &&
+                        std::isfinite(distance) &&
                         x >= 200.f && x <= 760.f &&
-                        y >= 0.f && y <= 620.f) {
+                        y >= 0.f && y <= 620.f &&
+                        speed >= 0.f &&
+                        speed <= maxSpeed &&
+                        distance >= enemyDistance) {
 
-                        // Обновляем положение соперника
-                        enemyCar.setPosition({ x, y });
+                        // Сохраняем состояние соперника
+                        enemyX = x;
+                        enemySpeed = speed;
+                        enemyDistance = distance;
+
+                        enemyReceived = true;
                     }
                 }
             }
         }
 
         // ==========================================
+        // РАСЧЁТ ПОЛОЖЕНИЯ СОПЕРНИКА
+        // ==========================================
+
+        // Разница пройденных расстояний
+        double distanceDifference =
+            enemyDistance - playerDistance;
+
+        // Координата соперника относительно игрока
+        double enemyY =
+            playerY -
+            distanceDifference * pixelsPerMeter;
+
+        // Определяем, находится ли соперник на экране
+        bool enemyVisible =
+            enemyY > -80.0 &&
+            enemyY < 700.0;
+
+        // Обновляем положение соперника
+        if (enemyVisible) {
+
+            enemyCar.setPosition({
+                enemyX,
+                static_cast<float>(enemyY)
+                });
+        }
+
+        // ==========================================
+        // ОПРЕДЕЛЕНИЕ ЛИДЕРА ГОНКИ
+        // ==========================================
+
+        std::string racePosition;
+
+        if (!enemyReceived) {
+
+            racePosition = "Waiting for opponent";
+        }
+        else if (std::abs(distanceDifference) < 0.5) {
+
+            racePosition = "Tie";
+        }
+        else if (playerDistance > enemyDistance) {
+
+            racePosition = "Leading";
+        }
+        else {
+
+            racePosition = "Behind";
+        }
+
+        // ==========================================
         // ОТРИСОВКА ИГРОВОГО ОКНА
         // ==========================================
 
+        // Очищаем экран
         window.clear(sf::Color(40, 120, 40));
 
         // Рисуем дорогу
         window.draw(road);
 
         // Рисуем движущуюся дорожную разметку
-        for (float y = -lineSpacing; y < 700.f; y += lineSpacing) {
+        for (float y = -lineSpacing;
+            y < 700.f;
+            y += lineSpacing) {
 
             sf::RectangleShape line({ 6.f, 40.f });
 
             line.setFillColor(sf::Color::White);
 
-            // Учитываем смещение дорожной разметки
             line.setPosition({
                 497.f,
                 y + roadOffset
@@ -283,9 +489,40 @@ void runGame(
             window.draw(line);
         }
 
-        // Рисуем обе машины
-        window.draw(car1);
-        window.draw(car2);
+        // Рисуем машину соперника, если она видна
+        if (enemyVisible) {
+            window.draw(enemyCar);
+        }
+
+        // Рисуем собственную машину
+        window.draw(playerCar);
+
+        // ==========================================
+        // ИНФОРМАЦИЯ О ГОНКЕ
+        // ==========================================
+
+        window.setTitle(
+            "LAN Racing - Player " +
+            std::to_string(playerId) +
+
+            " | Speed: " +
+            std::to_string(
+                static_cast<int>(currentSpeed)
+            ) +
+
+            " km/h | Distance: " +
+            std::to_string(
+                static_cast<long long>(playerDistance)
+            ) +
+
+            " m | Enemy: " +
+            std::to_string(
+                static_cast<int>(enemySpeed)
+            ) +
+
+            " km/h | " +
+            racePosition
+        );
 
         // Показываем готовый кадр
         window.display();
