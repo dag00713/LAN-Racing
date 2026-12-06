@@ -56,6 +56,14 @@ void runGame(
         (playerId == 1) ? car2 : car1;
 
     const float speed = 300.f;
+    // Скорость движения дорожной разметки
+    const float roadSpeed = 400.f;
+
+    // Смещение дорожной разметки
+    float roadOffset = 0.f;
+
+    // Расстояние между элементами разметки
+    const float lineSpacing = 80.f;
 
     // Часы для движения автомобиля
     sf::Clock clock;
@@ -70,6 +78,12 @@ void runGame(
     while (window.isOpen()) {
 
         float deltaTime = clock.restart().asSeconds();
+
+        // Перемещаем дорожную разметку вниз
+        roadOffset += roadSpeed * deltaTime;
+
+        // Возвращаем смещение в диапазон от 0 до 80
+        roadOffset = std::fmod(roadOffset, lineSpacing);
 
         // Обрабатываем события окна
         while (const auto event = window.pollEvent()) {
@@ -253,15 +267,17 @@ void runGame(
         // Рисуем дорогу
         window.draw(road);
 
-        // Рисуем дорожную разметку
-        for (int y = 0; y < 700; y += 80) {
+        // Рисуем движущуюся дорожную разметку
+        for (float y = -lineSpacing; y < 700.f; y += lineSpacing) {
 
             sf::RectangleShape line({ 6.f, 40.f });
 
             line.setFillColor(sf::Color::White);
+
+            // Учитываем смещение дорожной разметки
             line.setPosition({
                 497.f,
-                static_cast<float>(y)
+                y + roadOffset
                 });
 
             window.draw(line);
