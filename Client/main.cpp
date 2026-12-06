@@ -2,6 +2,7 @@
 #include <string>
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include "Game.h"
 
 #pragma comment(lib, "ws2_32.lib")
 
@@ -200,13 +201,9 @@ int main() {
         }
     }
 
-    // Пока оставляем игрока в игре
+    // Запускаем графическое окно игры
     if (gameStarted) {
-        std::cout << "Press Enter to exit..."
-            << std::endl;
-
-        std::cin.ignore(10000, '\n');
-        std::cin.get();
+        runGame(playerId);
     }
 
     // Освобождение сетевых ресурсов
